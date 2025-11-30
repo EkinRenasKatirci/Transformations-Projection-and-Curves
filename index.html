@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>CS405 — Parts A, B, C, D, E</title>
+  <style>
+    /* layout + theme */
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:#0b0f14;color:#e7ecef;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+    .wrap{display:grid;grid-template-columns:320px 1fr;height:100%}
+    aside{padding:14px;border-right:1px solid #1e2a36;overflow:auto}
+    h1{font-size:18px;margin:6px 0 8px}
+    h2{font-size:14px;margin:16px 0 8px;color:#a8c1d8}
+    label{display:block;font-size:12px;margin:10px 0 4px;color:#9fb3c8}
+    input[type=range]{width:100%}
+    .row{display:grid;grid-template-columns:1fr 64px;gap:8px;align-items:center}
+    .small{font-size:12px;opacity:.8}
+    .mat{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;background:#0f151d;border:1px solid #1e2a36;border-radius:8px;padding:8px;overflow:auto}
+    .toolbar{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+    button,select{background:#15202b;color:#e7ecef;border:1px solid #234;padding:6px 10px;border-radius:8px;cursor:pointer}
+    button:hover{background:#1a2836}
+    .pill{font-size:11px;padding:2px 6px;border:1px solid #234;border-radius:999px}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap}
+    .hidden{display:none}
+    canvas{width:100%;height:100%;display:block}
+    footer{font-size:11px;color:#8aa;margin:12px 0 6px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- App layout: sidebar controls + canvas -->
+    <aside>
+      <!-- Sidebar: per‑part controls -->
+      <div class="tabs">
+        <button id="tabA">Part A</button>
+        <button id="tabB">Part B</button>
+        <button id="tabC">Part C</button>
+        <button id="tabD">Part D</button>
+        <button id="tabE">Part E</button>
+      </div>
+
+      <!-- Part A panel -->
+      <section id="panelA">
+        <h1>Part A — Rigid Transformations</h1>
+        <div class="small">Translate, Rotate, Scale. Column-major matrices.</div>
+        <h2>Order</h2>
+        <div class="toolbar">
+          <label for="a_order" class="pill">Compose as</label>
+          <select id="a_order">
+            <option value="TRS">TRS (T·R·S)</option>
+            <option value="RTS">RTS (R·T·S)</option>
+            <option value="RST">RST (R·S·T)</option>
+            <option value="SRT">SRT (S·R·T)</option>
+            <option value="TSR">TSR (T·S·R)</option>
+            <option value="STR">STR (S·T·R)</option>
+          </select>
+        </div>
+        <h2>Translate</h2>
+        <div class="row"><label>X: <span id="a_txv"></span></label><input id="a_tx" type="range" min="-3" max="3" step="0.01" value="0"/></div>
+        <div class="row"><label>Y: <span id="a_tyv"></span></label><input id="a_ty" type="range" min="-3" max="3" step="0.01" value="0"/></div>
+        <div class="row"><label>Z: <span id="a_tzv"></span></label><input id="a_tz" type="range" min="-10" max="-2" step="0.01" value="-6"/></div>
+        <h2>Rotate (degrees)</h2>
+        <div class="row"><label>X: <span id="a_rxv"></span></label><input id="a_rx" type="range" min="0" max="360" step="1" value="0"/></div>
+        <div class="row"><label>Y: <span id="a_ryv"></span></label><input id="a_ry" type="range" min="0" max="360" step="1" value="0"/></div>
+        <div class="row"><label>Z: <span id="a_rzv"></span></label><input id="a_rz" type="range" min="0" max="360" step="1" value="0"/></div>
+        <h2>Scale</h2>
+        <div class="row"><label>X: <span id="a_sxv"></span></label><input id="a_sx" type="range" min="0.2" max="2.0" step="0.01" value="1.0"/></div>
+        <div class="row"><label>Y: <span id="a_syv"></span></label><input id="a_sy" type="range" min="0.2" max="2.0" step="0.01" value="1.0"/></div>
+        <div class="row"><label>Z: <span id="a_szv"></span></label><input id="a_sz" type="range" min="0.2" max="2.0" step="0.01" value="1.0"/></div>
+        <div class="toolbar">
+          <button id="a_reset">Reset</button>
+          <button id="a_export">Export JSON</button>
+        </div>
+        <h2>Matrices</h2>
+        <div class="small">Order: <span id="a_orderLabel" class="pill"></span></div>
+        <div class="small">Model M — multiplied left-to-right in the selected order.</div>
+        <h3 class="small">Model M</h3><pre id="a_mMat" class="mat"></pre>
+        <h3 class="small">T</h3><pre id="a_tMat" class="mat"></pre>
+        <h3 class="small">R</h3><pre id="a_rMat" class="mat"></pre>
+        <h3 class="small">S</h3><pre id="a_sMat" class="mat"></pre>
+      </section>
+
+      <!-- Part B panel -->
+      <section id="panelB" class="hidden">
+        <h1>Part B — Camera and View</h1>
+        <div class="small">V = lookAt(eye, target, up). Perspective P. Axes and frustum.</div>
+        <h2>Model</h2>
+        <div class="row"><label>Scale: <span id="b_svv"></span></label><input id="b_s" type="range" min="0.6" max="1.6" step="0.01" value="1.0"/></div>
+        <h2>Camera Orbit</h2>
+        <div class="row"><label>Radius: <span id="b_radv"></span></label><input id="b_rad" type="range" min="3" max="12" step="0.01" value="6"/></div>
+        <div class="row"><label>Yaw: <span id="b_yawv"></span></label><input id="b_yaw" type="range" min="-180" max="180" step="1" value="-30"/></div>
+        <div class="row"><label>Pitch: <span id="b_pitchv"></span></label><input id="b_pitch" type="range" min="-80" max="80" step="1" value="20"/></div>
+        <h2>Projection</h2>
+        <div class="row"><label>FOV: <span id="b_fovv"></span></label><input id="b_fov" type="range" min="30" max="90" step="1" value="60"/></div>
+        <div class="row"><label>Near: <span id="b_nearv"></span></label><input id="b_near" type="range" min="0.10" max="8.00" step="0.01" value="0.10"/></div>
+        <div class="row"><label>Far: <span id="b_farv"></span></label><input id="b_far" type="range" min="2.0" max="12.0" step="0.1" value="10.0"/></div>
+        <div class="toolbar">
+          <label><input id="b_axes" type="checkbox" checked/> Axes</label>
+          <label><input id="b_frustum" type="checkbox" checked/> Frustum</label>
+          <button id="b_export">Export JSON</button>
+        </div>
+        <h2>Matrices</h2>
+        <h3 class="small">M</h3><pre id="b_mMat" class="mat"></pre>
+        <h3 class="small">V</h3><pre id="b_vMat" class="mat"></pre>
+        <h3 class="small">P</h3><pre id="b_pMat" class="mat"></pre>
+      </section>
+
+      <!-- Part C panel -->
+      <section id="panelC" class="hidden">
+        <h1>Part C — Projection & Spaces</h1>
+        <div class="small">Perspective vs orthographic. Camera/Clip/NDC/Screen.</div>
+        <h2>Projection</h2>
+        <div class="row"><label>Type</label>
+          <select id="c_type">
+            <option value="persp">Perspective</option>
+            <option value="ortho">Orthographic</option>
+          </select>
+        </div>
+        <div class="row"><label>FOV°: <span id="c_fovv"></span></label><input id="c_fov" type="range" min="30" max="90" step="1" value="60"/></div>
+        <div class="row"><label>Scale: <span id="c_scalev"></span></label><input id="c_scale" type="range" min="0.6" max="1.6" step="0.01" value="1.0"/></div>
+        <div class="row"><label>Ortho size: <span id="c_orthov"></span></label><input id="c_ortho" type="range" min="1.0" max="4.0" step="0.01" value="2.0"/></div>
+        <div class="row"><label>Near: <span id="c_nearv"></span></label><input id="c_near" type="range" min="0.10" max="10.0" step="0.01" value="0.10"/></div>
+        <div class="row"><label>Far: <span id="c_farv"></span></label><input id="c_far" type="range" min="2.0" max="50.0" step="0.1" value="10.0"/></div>
+        <h2>Camera Orbit</h2>
+        <div class="row"><label>Radius: <span id="c_radv"></span></label><input id="c_rad" type="range" min="3" max="12" step="0.01" value="8"/></div>
+        <div class="row"><label>Yaw: <span id="c_yawv"></span></label><input id="c_yaw" type="range" min="-180" max="180" step="1" value="30"/></div>
+        <div class="row"><label>Pitch: <span id="c_pitchv"></span></label><input id="c_pitch" type="range" min="-80" max="80" step="1" value="20"/></div>
+        <h2>Space</h2>
+        <div class="toolbar">
+          <label><input name="c_space" type="radio" value="camera" checked/> Camera</label>
+          <label><input name="c_space" type="radio" value="clip"/> Clip</label>
+          <label><input name="c_space" type="radio" value="ndc"/> NDC</label>
+          <label><input name="c_space" type="radio" value="screen"/> Screen</label>
+          <label><input id="c_axes" type="checkbox" checked/> Axes</label>
+          <label><input id="c_frustum" type="checkbox" checked/> Frustum</label>
+          <label><input id="c_ndcbox" type="checkbox" checked/> Show NDC box</label>
+          <button id="c_export">Export JSON</button>
+        </div>
+        <h2>Matrices</h2>
+        <h3 class="small">M</h3><pre id="c_mMat" class="mat"></pre>
+        <h3 class="small">V</h3><pre id="c_vMat" class="mat"></pre>
+        <h3 class="small">P</h3><pre id="c_pMat" class="mat"></pre>
+      </section>
+
+      <!-- Part D panel -->
+      <section id="panelD" class="hidden">
+        <h1>Part D — Bézier Curve</h1>
+        <div class="small">Cubic Bézier in XY, z=0. Animate along curve.</div>
+        <h2>Control Points</h2>
+        <div class="row"><label>P0.x: <span id="d_p0xv"></span></label><input id="d_p0x" type="range" min="-3" max="3" step="0.01" value="-2.8"/></div>
+        <div class="row"><label>P0.y: <span id="d_p0yv"></span></label><input id="d_p0y" type="range" min="-3" max="3" step="0.01" value="-1.0"/></div>
+        <div class="row"><label>P1.x: <span id="d_p1xv"></span></label><input id="d_p1x" type="range" min="-3" max="3" step="0.01" value="-1.0"/></div>
+        <div class="row"><label>P1.y: <span id="d_p1yv"></span></label><input id="d_p1y" type="range" min="-3" max="3" step="0.01" value="3.0"/></div>
+        <div class="row"><label>P2.x: <span id="d_p2xv"></span></label><input id="d_p2x" type="range" min="-3" max="3" step="0.01" value="1.0"/></div>
+        <div class="row"><label>P2.y: <span id="d_p2yv"></span></label><input id="d_p2y" type="range" min="-3" max="3" step="0.01" value="3.0"/></div>
+        <div class="row"><label>P3.x: <span id="d_p3xv"></span></label><input id="d_p3x" type="range" min="-3" max="3" step="0.01" value="3.0"/></div>
+        <div class="row"><label>P3.y: <span id="d_p3yv"></span></label><input id="d_p3y" type="range" min="-3" max="3" step="0.01" value="-1.0"/></div>
+        <div class="row"><label>t (preview): <span id="d_tv"></span></label><input id="d_t" type="range" min="0" max="1" step="0.001" value="0.05"/></div>
+        <div class="toolbar">
+          <label><input id="d_move" type="checkbox" checked/> Move cube along curve</label>
+          <button id="d_play">Play</button>
+          <button id="d_resetT">Reset t</button>
+          <label><input id="d_showCurve" type="checkbox" checked/> Curve</label>
+          <label><input id="d_showPoly" type="checkbox" checked/> Polygon</label>
+          <label><input id="d_showPts" type="checkbox" checked/> Points</label>
+          <button id="d_export">Export JSON</button>
+        </div>
+        <h2>Model</h2>
+        <div class="row"><label>Scale: <span id="d_scalev"></span></label><input id="d_scale" type="range" min="0.6" max="1.6" step="0.01" value="1.0"/></div>
+      </section>
+
+      <!-- Part E panel -->
+      <section id="panelE" class="hidden">
+        <h1>Part E — Integration & Visualization</h1>
+        <div class="small">Unified scene: transforms + camera + projection + Bézier.</div>
+
+        <h2>Projection</h2>
+        <div class="toolbar">
+          <label>Type
+            <select id="e_type">
+              <option value="persp">Perspective</option>
+              <option value="ortho">Orthographic</option>
+            </select>
+          </label>
+          <label>FOV° <span id="e_fovv" class="pill"></span></label><input id="e_fov" type="range" min="30" max="90" step="1" value="60">
+          <label>Ortho size <span id="e_orthov" class="pill"></span></label><input id="e_ortho" type="range" min="1.0" max="4.0" step="0.01" value="2.0">
+          <label>Near <span id="e_nearv" class="pill"></span></label><input id="e_near" type="range" min="0.05" max="10.0" step="0.01" value="0.10">
+          <label>Far <span id="e_farv" class="pill"></span></label><input id="e_far" type="range" min="2.0" max="50.0" step="0.1" value="20.0">
+          <label><input id="e_axes" type="checkbox" checked> Axes</label>
+          <label><input id="e_frustum" type="checkbox" checked> Frustum</label>
+        </div>
+
+        <h2>Camera Orbit</h2>
+        <div class="row"><label>Radius: <span id="e_radv"></span></label><input id="e_rad" type="range" min="3" max="12" step="0.01" value="8"/></div>
+        <div class="row"><label>Yaw: <span id="e_yawv"></span></label><input id="e_yaw" type="range" min="-180" max="180" step="1" value="30"/></div>
+        <div class="row"><label>Pitch: <span id="e_pitchv"></span></label><input id="e_pitch" type="range" min="-80" max="80" step="1" value="20"/></div>
+
+        <h2>Model</h2>
+        <div class="row"><label>Scale: <span id="e_scalev"></span></label><input id="e_scale" type="range" min="0.6" max="1.6" step="0.01" value="1.0"/></div>
+
+        <h2>Bézier</h2>
+        <div class="toolbar">
+          <label><input id="e_showCurve" type="checkbox" checked> Curve</label>
+          <label><input id="e_showPoly" type="checkbox" checked> Polygon</label>
+          <label><input id="e_showPts" type="checkbox" checked> Points</label>
+          <label><input id="e_move" type="checkbox" checked> Move cube</label>
+          <button id="e_play">Play</button>
+          <button id="e_reset">Reset</button>
+          <button id="e_export">Export JSON</button>
+        </div>
+        <div class="row"><label>P0.x <span id="e_p0xv"></span></label><input id="e_p0x" type="range" min="-3" max="3" step="0.01" value="-2.8"/></div>
+        <div class="row"><label>P0.y <span id="e_p0yv"></span></label><input id="e_p0y" type="range" min="-3" max="3" step="0.01" value="-1.0"/></div>
+        <div class="row"><label>P1.x <span id="e_p1xv"></span></label><input id="e_p1x" type="range" min="-3" max="3" step="0.01" value="-1.0"/></div>
+        <div class="row"><label>P1.y <span id="e_p1yv"></span></label><input id="e_p1y" type="range" min="-3" max="3" step="0.01" value="3.0"/></div>
+        <div class="row"><label>P2.x <span id="e_p2xv"></span></label><input id="e_p2x" type="range" min="-3" max="3" step="0.01" value="1.0"/></div>
+        <div class="row"><label>P2.y <span id="e_p2yv"></span></label><input id="e_p2y" type="range" min="-3" max="3" step="0.01" value="3.0"/></div>
+        <div class="row"><label>P3.x <span id="e_p3xv"></span></label><input id="e_p3x" type="range" min="-3" max="3" step="0.01" value="3.0"/></div>
+        <div class="row"><label>P3.y <span id="e_p3yv"></span></label><input id="e_p3y" type="range" min="-3" max="3" step="0.01" value="-1.0"/></div>
+        <div class="row"><label>t <span id="e_tv"></span></label><input id="e_t" type="range" min="0" max="1" step="0.001" value="0.05"/></div>
+      </section>
+
+      <footer>CS405 • WebGL • Parts A, B, C, D, E</footer>
+      <!-- End sidebar -->
+    </aside>
+    <!-- Render target -->
+    <main><canvas id="glcanvas"></canvas></main>
+  </div>
+
+  <script type="module">
+    // Bootstrap WebGL + renderer
+    import * as M4 from './js/m4.js';
+    import { Renderer } from './js/renderer.js';
+
+    
+    const canvas=document.getElementById('glcanvas');
+    const gl=canvas.getContext('webgl');
+    // Fallback if WebGL is unavailable
+    if(!gl){ alert('WebGL not supported'); }
+    const renderer=new Renderer(gl);
+
+    // Re-render on resize
+    function resize(){ if(active==='A') rA(); else if(active==='B') rB(); else if(active==='C') rC(); else if(active==='D') rD(); else rE(); }
+    window.addEventListener('resize', resize);
+    
+    function v(e){ return parseFloat(e.value); }
+    function d2r(d){ return d*Math.PI/180; }
+    function fmt(m){ return M4.toPrettyString(m,3); }
+
+    // Simple tabs
+    let active='E';
+    const tabA=document.getElementById('tabA');
+    const tabB=document.getElementById('tabB');
+    const tabC=document.getElementById('tabC');
+    const tabD=document.getElementById('tabD');
+    const tabE=document.getElementById('tabE');
+    const panelA=document.getElementById('panelA');
+    const panelB=document.getElementById('panelB');
+    const panelC=document.getElementById('panelC');
+    const panelD=document.getElementById('panelD');
+    const panelE=document.getElementById('panelE');
+
+    tabA.onclick=()=>{active='A';panelA.classList.remove('hidden');panelB.classList.add('hidden');panelC.classList.add('hidden');panelD.classList.add('hidden');panelE.classList.add('hidden');resize();}
+    tabB.onclick=()=>{active='B';panelB.classList.remove('hidden');panelA.classList.add('hidden');panelC.classList.add('hidden');panelD.classList.add('hidden');panelE.classList.add('hidden');resize();}
+    tabC.onclick=()=>{active='C';panelC.classList.remove('hidden');panelA.classList.add('hidden');panelB.classList.add('hidden');panelD.classList.add('hidden');panelE.classList.add('hidden');resize();}
+    tabD.onclick=()=>{active='D';panelD.classList.remove('hidden');panelA.classList.add('hidden');panelB.classList.add('hidden');panelC.classList.add('hidden');panelE.classList.add('hidden');resize();}
+    tabE.onclick=()=>{active='E';panelE.classList.remove('hidden');panelA.classList.add('hidden');panelB.classList.add('hidden');panelC.classList.add('hidden');panelD.classList.add('hidden');resize();}
+
+    // Part A — UI + render
+    const A={order:a_order,tx:a_tx,ty:a_ty,tz:a_tz,rx:a_rx,ry:a_ry,rz:a_rz,sx:a_sx,sy:a_sy,sz:a_sz,
+      txv:a_txv,tyv:a_tyv,tzv:a_tzv,rxv:a_rxv,ryv:a_ryv,rzv:a_rzv,sxv:a_sxv,syv:a_syv,szv:a_szv,
+      mMat:a_mMat,tMat:a_tMat,rMat:a_rMat,sMat:a_sMat,orderLabel:a_orderLabel,reset:a_reset,export:a_export};
+    function aRead(){
+      const T=M4.translate(v(A.tx),v(A.ty),v(A.tz));
+      const R=M4.multiply(M4.multiply(M4.rotateX(d2r(v(A.rx))),M4.rotateY(d2r(v(A.ry)))),M4.rotateZ(d2r(v(A.rz))));
+      const S=M4.scale(v(A.sx),v(A.sy),v(A.sz));
+      const parts=A.order.value.split(''); let M=M4.identity();
+      for(const p of parts){ if(p==='T') M=M4.multiply(M,T); else if(p==='R') M=M4.multiply(M,R); else M=M4.multiply(M,S); }
+      return {T,R,S,M};
+    }
+    function aLabels(){
+      A.txv.textContent=v(A.tx).toFixed(2); A.tyv.textContent=v(A.ty).toFixed(2); A.tzv.textContent=v(A.tz).toFixed(2);
+      A.rxv.textContent=v(A.rx).toFixed(0)+'°'; A.ryv.textContent=v(A.ry).toFixed(0)+'°'; A.rzv.textContent=v(A.rz).toFixed(0)+'°';
+      A.sxv.textContent=v(A.sx).toFixed(2); A.syv.textContent=v(A.sy).toFixed(2); A.szv.textContent=v(A.sz).toFixed(2);
+    }
+    function rA(){
+      const r=aRead(); aLabels();
+      const aspect=canvas.clientWidth/canvas.clientHeight;
+      const P=M4.perspective(d2r(60),aspect,0.1,100);
+      renderer.setProj(P); renderer.setView(M4.identity());
+      renderer.setOptions({showAxes:false,showFrustum:false,fov:60,aspect,near:0.1,far:100,projType:'persp'});
+      A.mMat.textContent=fmt(r.M); A.tMat.textContent=fmt(r.T); A.rMat.textContent=fmt(r.R); A.sMat.textContent=fmt(r.S);
+      A.orderLabel.textContent=A.order.value;
+      renderer.setBezier(null,null,null);
+      renderer.draw(r.M);
+    }
+    [A.order,A.tx,A.ty,A.tz,A.rx,A.ry,A.rz,A.sx,A.sy,A.sz].forEach(e=>e.addEventListener('input',rA));
+    A.reset.onclick=()=>{A.order.value='TRS';A.tx.value='0';A.ty.value='0';A.tz.value='-6';A.rx.value='0';A.ry.value='0';A.rz.value='0';A.sx.value='1';A.sy.value='1';A.sz.value='1';rA();}
+    A.export.onclick=()=>{const r=aRead();const data={order:A.order.value,T:Array.from(r.T),R:Array.from(r.R),S:Array.from(r.S),M:Array.from(r.M)};
+      const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.href=url;a.download='partA_matrices.json';a.click();URL.revokeObjectURL(url);};
+
+    // Part B — camera orbit + perspective
+    const B={s:b_s,svv:b_svv,rad:b_rad,yaw:b_yaw,pitch:b_pitch,radv:b_radv,yawv:b_yawv,pitchv:b_pitchv,
+      fov:b_fov,near:b_near,far:b_far,fovv:b_fovv,nearv:b_nearv,farv:b_farv,axes:b_axes,frustum:b_frustum,
+      mMat:b_mMat,vMat:b_vMat,pMat:b_pMat,export:b_export};
+    function bLabels(){B.svv.textContent=v(B.s).toFixed(2);B.radv.textContent=v(B.rad).toFixed(2);B.yawv.textContent=v(B.yaw).toFixed(0)+'°';
+      B.pitchv.textContent=v(B.pitch).toFixed(0)+'°';B.fovv.textContent=v(B.fov).toFixed(0)+'°';B.nearv.textContent=v(B.near).toFixed(2);B.farv.textContent=v(B.far).toFixed(1);}
+    function rB(){
+      bLabels(); const s=v(B.s); const M=M4.scale(s,s,s);
+      const r=v(B.rad),yaw=d2r(v(B.yaw)),pitch=d2r(v(B.pitch));
+      const ex=r*Math.cos(pitch)*Math.cos(yaw), ey=r*Math.sin(pitch), ez=r*Math.cos(pitch)*Math.sin(yaw);
+      const V=M4.lookAt(ex,ey,ez,0,0,0,0,1,0);
+      const aspect=canvas.clientWidth/canvas.clientHeight;
+      const P=M4.perspective(d2r(v(B.fov)),aspect,v(B.near),v(B.far));
+      renderer.setProj(P); renderer.setView(V);
+      renderer.setOptions({showAxes:B.axes.checked,showFrustum:B.frustum.checked,fov:v(B.fov),aspect,near:v(B.near),far:v(B.far),projType:'persp'});
+      B.mMat.textContent=fmt(M); B.vMat.textContent=fmt(V); B.pMat.textContent=fmt(P);
+      renderer.setBezier(null,null,null);
+      renderer.draw(M);
+    }
+    [B.s,B.rad,B.yaw,B.pitch,B.fov,B.near,B.far,B.axes,B.frustum].forEach(e=>e.addEventListener('input',rB));
+    B.export.onclick=()=>{const aspect=canvas.clientWidth/canvas.clientHeight;const s=v(B.s);const M=M4.scale(s,s,s);
+      const r=v(B.rad),yaw=d2r(v(B.yaw)),pitch=d2r(v(B.pitch));const ex=r*Math.cos(pitch)*Math.cos(yaw),ey=r*Math.sin(pitch),ez=r*Math.cos(pitch)*Math.sin(yaw);
+      const V=M4.lookAt(ex,ey,ez,0,0,0,0,1,0);const P=M4.perspective(d2r(v(B.fov)),aspect,v(B.near),v(B.far));
+      const data={M:Array.from(M),V:Array.from(V),P:Array.from(P)};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='partB_matrices.json';a.click();URL.revokeObjectURL(url);};
+
+    // Part C — projection & spaces 
+    const C={type:c_type,fov:c_fov,fovv:c_fovv,scale:c_scale,scalev:c_scalev,ortho:c_ortho,orthov:c_orthov,near:c_near,nearv:c_nearv,far:c_far,farv:c_farv,
+      rad:c_rad,yaw:c_yaw,pitch:c_pitch,radv:c_radv,yawv:c_yawv,pitchv:c_pitchv,axes:c_axes,frustum:c_frustum,ndcbox:c_ndcbox,
+      mMat:c_mMat,vMat:c_vMat,pMat:c_pMat,export:c_export};
+    function cLabels(){
+      C.scalev.textContent=v(C.scale).toFixed(2);
+      C.fovv.textContent = v(C.fov).toFixed(0) + '°';
+      C.orthov.textContent=v(C.ortho).toFixed(2);
+      C.nearv.textContent=v(C.near).toFixed(2);
+      C.farv.textContent=v(C.far).toFixed(1);
+      C.radv.textContent=v(C.rad).toFixed(2);
+      C.yawv.textContent=v(C.yaw).toFixed(0)+'°';
+      C.pitchv.textContent=v(C.pitch).toFixed(0)+'°';
+    }
+    function rC(){
+      cLabels();
+      
+      C.fov.disabled = (C.type.value !== 'persp');
+      C.ortho.disabled = (C.type.value !== 'ortho');
+
+      const s=v(C.scale); const M=M4.scale(s,s,s);
+      const r=v(C.rad),yaw=d2r(v(C.yaw)),pitch=d2r(v(C.pitch));
+      const ex=r*Math.cos(pitch)*Math.cos(yaw),ey=r*Math.sin(pitch),ez=r*Math.cos(pitch)*Math.sin(yaw);
+      const V=M4.lookAt(ex,ey,ez,0,0,0,0,1,0);
+      const aspect=canvas.clientWidth/canvas.clientHeight;
+      let P, pType='persp', oSize=v(C.ortho);
+      if(C.type.value==='persp'){ P=M4.perspective(d2r(v(C.fov)),aspect,v(C.near),v(C.far)); }
+      else{ const s=v(C.ortho),l=-s*aspect,r_=s*aspect,b=-s,t=s,n=v(C.near),f=v(C.far); P=M4.orthographic(l,r_,b,t,n,f); pType='ortho'; }
+      renderer.setProj(P); renderer.setView(V);
+      
+      renderer.setOptions({showAxes:C.axes.checked,showFrustum:C.frustum.checked,showNDC:C.ndcbox.checked,fov:v(C.fov),aspect,near:v(C.near),far:v(C.far),projType:pType,orthoSize:oSize});
+      C.mMat.textContent=fmt(M); C.vMat.textContent=fmt(V); C.pMat.textContent=fmt(P);
+      renderer.setBezier(null,null,null);
+      renderer.draw(M);
+    }
+    [C.type,C.fov,C.scale,C.ortho,C.near,C.far,C.rad,C.yaw,C.pitch,C.axes,C.frustum,C.ndcbox].forEach(e=>e.addEventListener('input',rC));
+    C.export.onclick=()=>{
+      const aspect = canvas.clientWidth / canvas.clientHeight;
+
+      // Model
+      const s = v(C.scale);
+      const M = M4.scale(s,s,s);
+
+      // Camera (orbit)
+      const r = v(C.rad), yaw = d2r(v(C.yaw)), pitch = d2r(v(C.pitch));
+      const ex = r*Math.cos(pitch)*Math.cos(yaw);
+      const ey = r*Math.sin(pitch);
+      const ez = r*Math.cos(pitch)*Math.sin(yaw);
+      const V = M4.lookAt(ex,ey,ez, 0,0,0, 0,1,0);
+
+      // Projection
+      let P, proj = C.type.value, orthoSize = null, fov = (proj === 'persp') ? v(C.fov) : null;
+      if (proj === 'persp') {
+        P = M4.perspective(d2r(fov), aspect, v(C.near), v(C.far));
+      } else {
+        const sOr = v(C.ortho);
+        const l = -sOr*aspect, r_ = sOr*aspect, b = -sOr, t = sOr;
+        P = M4.orthographic(l, r_, b, t, v(C.near), v(C.far));
+        orthoSize = sOr;
+      }
+
+      
+      const space = (document.querySelector('input[name="c_space"]:checked')?.value) || 'camera';
+
+      const data = {
+        projection: proj,
+        fov,
+        ortho_size: orthoSize,
+        near: v(C.near),
+        far: v(C.far),
+        camera_orbit: { radius: r, yaw: v(C.yaw), pitch: v(C.pitch) },
+        space,
+        toggles: {
+          axes: C.axes.checked,
+          frustum: C.frustum.checked,
+          ndc_box: C.ndcbox.checked
+        },
+        M: Array.from(M),
+        V: Array.from(V),
+        P: Array.from(P)
+      };
+
+      const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'partC_matrices.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    // Part D — cubic Bézier + animation
+    const D={p0x:d_p0x,p0y:d_p0y,p1x:d_p1x,p1y:d_p1y,p2x:d_p2x,p2y:d_p2y,p3x:d_p3x,p3y:d_p3y,
+      p0xv:d_p0xv,p0yv:d_p0yv,p1xv:d_p1xv,p1yv:d_p1yv,p2xv:d_p2xv,p2yv:d_p2yv,p3xv:d_p3xv,p3yv:d_p3yv,
+      t:d_t,tv:d_tv,move:d_move,play:d_play,resetT:d_resetT,showCurve:d_showCurve,showPoly:d_showPoly,showPts:d_showPts,
+      scale:d_scale,scalev:d_scalev,export:d_export};
+    let dPlaying=false, dLast=0;
+    function dLabels(){D.p0xv.textContent=v(D.p0x).toFixed(2);D.p0yv.textContent=v(D.p0y).toFixed(2);
+      D.p1xv.textContent=v(D.p1x).toFixed(2);D.p1yv.textContent=v(D.p1y).toFixed(2);
+      D.p2xv.textContent=v(D.p2x).toFixed(2);D.p2yv.textContent=v(D.p2y).toFixed(2);
+      D.p3xv.textContent=v(D.p3x).toFixed(2);D.p3yv.textContent=v(D.p3y).toFixed(2);
+      D.tv.textContent=v(D.t).toFixed(3); D.scalev.textContent=v(D.scale).toFixed(2);}
+    function B3(t,p0,p1,p2,p3){
+      const u=1-t; const uu=u*u, tt=t*t;
+      const x= u*uu*p0[0] + 3*uu*t*p1[0] + 3*u*tt*p2[0] + tt*t*p3[0];
+      const y= u*uu*p0[1] + 3*uu*t*p1[1] + 3*u*tt*p2[1] + tt*t*p3[1];
+      return [x,y,0];
+    }
+    function buildBezierData(P0,P1,P2,P3){
+      const N=128; const curve=new Float32Array(3*(N+1));
+      for(let i=0;i<=N;++i){ const t=i/N; const p=B3(t,P0,P1,P2,P3); curve.set(p,3*i); }
+      const poly=new Float32Array([P0[0],P0[1],0, P1[0],P1[1],0, P2[0],P2[1],0, P3[0],P3[1],0]);
+      const s=0.06;
+      const pts=new Float32Array([
+        P0[0]-s,P0[1],0, P0[0]+s,P0[1],0, P0[0],P0[1]-s,0, P0[0],P0[1]+s,0,
+        P1[0]-s,P1[1],0, P1[0]+s,P1[1],0, P1[0],P1[1]-s,0, P1[0],P1[1]+s,0,
+        P2[0]-s,P2[1],0, P2[0]+s,P2[1],0, P2[0],P2[1]-s,0, P2[0],P2[1]+s,0,
+        P3[0]-s,P3[1],0, P3[0]+s,P3[1],0, P3[0],P3[1]-s,0, P3[0],P3[1]+s,0
+      ]);
+      return {curve,poly,pts};
+    }
+    function rD(ts){
+      if(active!=='D') return;
+      if(ts===undefined) ts=performance.now();
+      const aspect=canvas.clientWidth/canvas.clientHeight;
+      const P=M4.perspective(d2r(60),aspect,0.1,100);
+      const V=M4.identity();
+      renderer.setProj(P); renderer.setView(V);
+      dLabels();
+      const s=v(D.scale);
+      let M = M4.multiply(M4.translate(0,0,-8), M4.scale(s,s,s));
+      const P0=[v(D.p0x),v(D.p0y),0], P1=[v(D.p1x),v(D.p1y),0], P2=[v(D.p2x),v(D.p2y),0], P3=[v(D.p3x),v(D.p3y),0];
+      const data=buildBezierData(P0,P1,P2,P3);
+      const showC=D.showCurve.checked?data.curve:null;
+      const showP=D.showPoly.checked?data.poly:null;
+      const showPts=D.showPts.checked?data.pts:null;
+      renderer.setOptions({showAxes:false,showFrustum:false,fov:60,aspect,near:0.1,far:100,projType:'persp'});
+      renderer.setBezier(showC,showP,showPts);
+      let t=v(D.t);
+      if(dPlaying){ const dt=Math.min(0.05,(ts-dLast)/1000); t+=dt*0.25; if(t>1) t=0; D.t.value=String(t); dLast=ts; }
+      if(D.move.checked){ const p=B3(t,P0,P1,P2,P3); M=M4.multiply(M,M4.translate(p[0],p[1],0)); }
+      renderer.draw(M);
+      if(dPlaying) requestAnimationFrame(rD);
+    }
+    [D.p0x,D.p0y,D.p1x,D.p1y,D.p2x,D.p2y,D.p3x,D.p3y,D.t,D.move,D.showCurve,D.showPoly,D.showPts,D.scale]
+      .forEach(e=>e.addEventListener('input',()=>rD()));
+    D.play.onclick=()=>{ if(!dPlaying){ dPlaying=true; dLast=performance.now(); requestAnimationFrame(rD);} else dPlaying=false; };
+    D.resetT.onclick=()=>{ D.t.value='0.0'; rD(); };
+    D.export.onclick=()=>{
+      const aspect=canvas.clientWidth/canvas.clientHeight;
+      const P=M4.perspective(d2r(60),aspect,0.1,100);
+      const V=M4.identity();
+      const s=v(D.scale);
+      let M=M4.multiply(M4.translate(0,0,-8), M4.scale(s,s,s));
+      const P0=[v(D.p0x),v(D.p0y),0], P1=[v(D.p1x),v(D.p1y),0], P2=[v(D.p2x),v(D.p2y),0], P3=[v(D.p3x),v(D.p3y),0];
+      const t=v(D.t);
+      if(D.move.checked){ const p=B3(t,P0,P1,P2,P3); M=M4.multiply(M,M4.translate(p[0],p[1],0)); }
+      const toggles={curve:D.showCurve.checked,polygon:D.showPoly.checked,points:D.showPts.checked,move:D.move.checked};
+      const data={P0,P1,P2,P3,t,scale:s,toggles,M:Array.from(M),V:Array.from(V),P:Array.from(P)};
+      const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download='partD_matrices.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    // Part E — integrated scene
+    const E={
+      type:e_type,fov:e_fov,orth:e_ortho,near:e_near,far:e_far,
+      fovv:e_fovv,orthov:e_orthov,nearv:e_nearv,farv:e_farv,
+      axes:e_axes,frustum:e_frustum,
+      rad:e_rad,yaw:e_yaw,pitch:e_pitch,radv:e_radv,yawv:e_yawv,pitchv:e_pitchv,
+      scale:e_scale,scalev:e_scalev,
+      showCurve:e_showCurve,showPoly:e_showPoly,showPts:e_showPts,move:e_move,play:e_play,reset:e_reset,
+      p0x:e_p0x,p0y:e_p0y,p1x:e_p1x,p1y:e_p1y,p2x:e_p2x,p2y:e_p2y,p3x:e_p3x,p3y:e_p3y,
+      p0xv:e_p0xv,p0yv:e_p0yv,p1xv:e_p1xv,p1yv:e_p1yv,p2xv:e_p2xv,p2yv:e_p2yv,p3xv:e_p3xv,p3yv:e_p3yv,
+      t:e_t,tv:e_tv, export:e_export
+    };
+let ePlaying=false, eLast=0; let eRAF=0;
+
+    function eLabels(){
+      E.fovv.textContent=v(E.fov).toFixed(0)+'°';
+      E.orthov.textContent=v(E.orth).toFixed(2);
+      E.nearv.textContent=v(E.near).toFixed(2);
+      E.farv.textContent=v(E.far).toFixed(1);
+      E.radv.textContent=v(E.rad).toFixed(2);
+      E.yawv.textContent=v(E.yaw).toFixed(0)+'°';
+      E.pitchv.textContent=v(E.pitch).toFixed(0)+'°';
+      E.scalev.textContent=v(E.scale).toFixed(2);
+      E.p0xv.textContent=v(E.p0x).toFixed(2); E.p0yv.textContent=v(E.p0y).toFixed(2);
+      E.p1xv.textContent=v(E.p1x).toFixed(2); E.p1yv.textContent=v(E.p1y).toFixed(2);
+      E.p2xv.textContent=v(E.p2x).toFixed(2); E.p2yv.textContent=v(E.p2y).toFixed(2);
+      E.p3xv.textContent=v(E.p3x).toFixed(2); E.p3yv.textContent=v(E.p3y).toFixed(2);
+      E.tv.textContent=v(E.t).toFixed(3);
+    }
+
+    function rE(ts){
+      if(active!=='E') return;
+      if(ts===undefined) ts=performance.now();
+      eLabels();
+      const aspect=canvas.clientWidth/canvas.clientHeight;
+      const r=v(E.rad), yaw=d2r(v(E.yaw)), pitch=d2r(v(E.pitch));
+      const ex=r*Math.cos(pitch)*Math.cos(yaw), ey=r*Math.sin(pitch), ez=r*Math.cos(pitch)*Math.sin(yaw);
+      const V=M4.lookAt(ex,ey,ez,0,0,0,0,1,0);
+      let P, pType='persp', oSize=v(E.orth);
+      if(E.type.value==='persp') P=M4.perspective(d2r(v(E.fov)),aspect,v(E.near),v(E.far));
+      else{ const s=v(E.orth), l=-s*aspect, rr=s*aspect, b=-s, t=s; P=M4.orthographic(l,rr,b,t,v(E.near),v(E.far)); pType='ortho'; }
+      renderer.setProj(P); renderer.setView(V);
+
+      const s=v(E.scale);
+      let M = M4.scale(s,s,s);
+
+      const P0=[v(E.p0x),v(E.p0y),0], P1=[v(E.p1x),v(E.p1y),0], P2=[v(E.p2x),v(E.p2y),0], P3=[v(E.p3x),v(E.p3y),0];
+      const data=buildBezierData(P0,P1,P2,P3);
+      const showC=E.showCurve.checked?data.curve:null;
+      const showP=E.showPoly.checked?data.poly:null;
+      const showPts=E.showPts.checked?data.pts:null;
+      renderer.setOptions({
+        showAxes:E.axes.checked,
+        showFrustum:E.frustum.checked,
+        fov:v(E.fov),
+        aspect,
+        near:v(E.near),
+        far:v(E.far),
+        projType:pType,
+        orthoSize:oSize,
+        showCurve:!!showC,
+        showCtrlPoly:!!showP,
+        showCtrlPts:!!showPts
+      });
+      renderer.setBezier(showC,showP,showPts);
+
+      let t=v(E.t);
+      if(ePlaying){ const dt=Math.min(0.05,(ts-eLast)/1000); t+=dt*0.25; if(t>1) t=0; E.t.value=String(t); eLast=ts; }
+      if(E.move.checked){ const p=B3(t,P0,P1,P2,P3); M=M4.multiply(M,M4.translate(p[0],p[1],0)); }
+      renderer.draw(M);
+      if(ePlaying) eRAF = requestAnimationFrame(rE);
+    }
+
+    [E.type,E.fov,E.orth,E.near,E.far,E.axes,E.frustum,E.rad,E.yaw,E.pitch,E.scale,
+     E.showCurve,E.showPoly,E.showPts,E.move,E.p0x,E.p0y,E.p1x,E.p1y,E.p2x,E.p2y,E.p3x,E.p3y,E.t]
+      .forEach(el=>el.addEventListener('input',()=>rE()));
+
+    E.play.onclick = () => {
+      if (!ePlaying) {
+        ePlaying = true;
+        eLast = performance.now();
+        E.play.textContent = 'Stop';
+        eRAF = requestAnimationFrame(rE);
+      } else {
+        ePlaying = false;
+        if (eRAF) cancelAnimationFrame(eRAF);
+        eRAF = 0;
+        E.play.textContent = 'Play';
+      }
+    };
+
+    E.reset.onclick = () => {
+      // stop animation immediately
+      ePlaying = false;
+      if (eRAF) cancelAnimationFrame(eRAF);
+      eRAF = 0;
+      E.play.textContent = 'Play';
+
+      // projection defaults
+      E.type.value = 'persp';
+      E.fov.value = '60';
+      E.orth.value = '2.0';
+      E.near.value = '0.10';
+      E.far.value = '20.0';
+      E.axes.checked = true;
+      E.frustum.checked = true;
+
+      // camera defaults
+      E.rad.value = '8';
+      E.yaw.value = '30';
+      E.pitch.value = '20';
+
+      // model defaults
+      E.scale.value = '1.0';
+
+      // bezier defaults
+      E.p0x.value='-2.8'; E.p0y.value='-1.0';
+      E.p1x.value='-1.0'; E.p1y.value='3.0';
+      E.p2x.value='1.0';  E.p2y.value='3.0';
+      E.p3x.value='3.0';  E.p3y.value='-1.0';
+
+      
+      E.t.value = '0.0';
+      E.showCurve.checked = true;
+      E.showPoly.checked = true;
+      E.showPts.checked = true;
+      E.move.checked = true;
+
+      // render once (no animation running)
+      rE();
+    };
+
+    // Export current state (M, V, P + Bézier) as JSON
+    E.export.onclick = () => {
+      const aspect = canvas.clientWidth / canvas.clientHeight;
+
+      // Camera orbit -> V
+      const r = v(E.rad), yaw = d2r(v(E.yaw)), pitch = d2r(v(E.pitch));
+      const ex = r * Math.cos(pitch) * Math.cos(yaw);
+      const ey = r * Math.sin(pitch);
+      const ez = r * Math.cos(pitch) * Math.sin(yaw);
+      const V = M4.lookAt(ex, ey, ez, 0, 0, 0, 0, 1, 0);
+
+      // Projection -> P
+      let P, proj = E.type.value, orthoSize = null, fov = v(E.fov);
+      if (proj === 'persp') {
+        P = M4.perspective(d2r(fov), aspect, v(E.near), v(E.far));
+      } else {
+        const sOr = v(E.orth);
+        const l = -sOr * aspect, rr = sOr * aspect, b = -sOr, t = sOr;
+        P = M4.orthographic(l, rr, b, t, v(E.near), v(E.far));
+        orthoSize = sOr;
+      }
+
+      // Model -> M
+      const s = v(E.scale);
+      const M = M4.scale(s, s, s);
+
+      // Bézier controls
+      const bezier = {
+        P0: [v(E.p0x), v(E.p0y), 0],
+        P1: [v(E.p1x), v(E.p1y), 0],
+        P2: [v(E.p2x), v(E.p2y), 0],
+        P3: [v(E.p3x), v(E.p3y), 0],
+        t: v(E.t)
+      };
+
+      // Toggles
+      const toggles = {
+        axes: E.axes.checked,
+        frustum: E.frustum.checked,
+        show_curve: E.showCurve.checked,
+        show_polygon: E.showPoly.checked,
+        show_points: E.showPts.checked,
+        move: E.move.checked
+      };
+
+      
+      const data = {
+        projection: proj,
+        fov,
+        ortho_size: orthoSize,
+        near: v(E.near),
+        far: v(E.far),
+        camera_orbit: { radius: r, yaw: v(E.yaw), pitch: v(E.pitch) },
+        model_scale: s,
+        bezier,
+        toggles,
+        M: Array.from(M),
+        V: Array.from(V),
+        P: Array.from(P)
+      };
+
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'partE_matrices.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    // Start on Part E
+    function boot(){
+      panelE.classList.remove('hidden');
+      panelA.classList.add('hidden');panelB.classList.add('hidden');panelC.classList.add('hidden');panelD.classList.add('hidden');
+      resize();
+    }
+    boot();
+  </script>
+</body>
+</html>

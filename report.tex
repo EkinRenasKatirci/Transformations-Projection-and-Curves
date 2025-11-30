@@ -1,0 +1,205 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath, amssymb}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{siunitx}
+\sisetup{round-mode=places,round-precision=3}
+\graphicspath{{fig/}}
+
+\title{CS405 Project 1 — Transformations, Projection, and Curves}
+\author{Ekin Renas Katırcı (31302)}
+\date{} % empty date requested
+
+\begin{document}
+\maketitle
+
+\section*{Overview}
+This project implements a minimal WebGL application that demonstrates the complete transformation chain from model to screen using \textbf{column-major} \(4\times4\) matrices: rigid transformations (\(M\)), camera/view (\(V\)), projection (\(P\)), and a cubic Bézier curve used both for visualization and animation. The shader pipeline is
+\[
+\texttt{gl\_Position} \;=\; P \cdot V \cdot M \cdot \begin{bmatrix}x\\y\\z\\1\end{bmatrix}.
+\]
+All UI controls expose parameters, and the matrices can be exported as JSON for verification.
+
+\section{Implementation Summary}
+\subsection{Code organization}
+\begin{itemize}[leftmargin=1.5em]
+  \item \texttt{index.html}: UI, sliders, tabs (Parts A–E), event wiring, and the single-page app shell.
+  \item \texttt{js/m4.js}: Column-major \(4\times4\) matrix math (\texttt{multiply}, \texttt{translate}, \texttt{scale}, \texttt{rotateX/Y/Z}, \texttt{lookAt}, \texttt{perspective}, \texttt{orthographic}, \texttt{invert}).
+  \item \texttt{js/renderer.js}: Two shader programs (triangles and lines), cube geometry VBOs, axes and frustum rendering, Bézier/polygon/point rendering, and composition via \texttt{draw()}.
+\end{itemize}
+
+\subsection{Artifacts \& Exports}
+The application exports matrices in JSON (column-major, 16-length arrays): \texttt{partA\_matrices.json}, \texttt{partB\_matrices.json}, \texttt{partC\_matrices.json}, \texttt{partD\_matrices.json}, and \texttt{partE\_matrices.json}. These files include \(M\), \(V\), and \(P\) (with extra UI metadata in Parts C/E) and were used to cross-check the matrices printed in the report.
+
+\subsection{Math foundations (column-major)}
+I use column-major matrices consistent with WebGL (column vectors; matrices act on the left). In other words, \( \mathbf{p}'=\mathbf{M}\,\mathbf{p}\) and, in a product like \(T\,R\,S\), the rightmost matrix acts first. A translation by \((t_x,t_y,t_z)\) is
+\[
+T(t_x,t_y,t_z)=\begin{bmatrix}
+1&0&0&t_x\\[2pt]
+0&1&0&t_y\\
+0&0&1&t_z\\
+0&0&0&1
+\end{bmatrix},
+\qquad
+S=\mathrm{diag}(s_x,s_y,s_z,1).
+\]
+A rotation about \(X\) by \(\theta\) (right-handed) is
+\[
+R_X(\theta)=\begin{bmatrix}
+1&0&0&0\\
+0&\cos\theta&\sin\theta&0\\
+0&-\sin\theta&\cos\theta&0\\
+0&0&0&1
+\end{bmatrix}
+\]
+(and analogously for \(R_Y\) and \(R_Z\)). The \emph{model} matrix is composed left-to-right in the selected order (e.g., TRS means \(M = T\cdot R\cdot S\)).
+
+\paragraph{View matrix.}
+With the camera at eye \(\mathbf{e}\), looking at target \(\mathbf{t}\) with up vector \(\mathbf{u}\), I form
+\[
+\mathbf{z}=\frac{\mathbf{e}-\mathbf{t}}{\|\mathbf{e}-\mathbf{t}\|},\quad
+\mathbf{x}=\frac{\mathbf{u}\times\mathbf{z}}{\|\mathbf{u}\times\mathbf{z}\|},\quad
+\mathbf{y}=\mathbf{z}\times\mathbf{x},
+\]
+and the view matrix
+\[
+V=\begin{bmatrix}
+ x_0& x_1& x_2&-\mathbf{x}\!\cdot\!\mathbf{e}\\
+ y_0& y_1& y_2&-\mathbf{y}\!\cdot\!\mathbf{e}\\
+ z_0& z_1& z_2&-\mathbf{z}\!\cdot\!\mathbf{e}\\
+ 0&0&0&1
+\end{bmatrix}.
+\]
+
+\paragraph{Projection.}
+Perspective projection with vertical FOV \(\phi\), aspect ratio \(a\), near plane \(n\), and far plane \(f\) (OpenGL-style clip coordinates) is
+\[
+P_{\text{persp}}=
+\begin{bmatrix}
+\tfrac{1}{\tan(\phi/2)\,a}&0&0&0\\
+0&\tfrac{1}{\tan(\phi/2)}&0&0\\
+0&0&\tfrac{f+n}{\,n-f\,}&-1\\
+0&0&\tfrac{2fn}{\,n-f\,}&0
+\end{bmatrix}.
+\]
+Orthographic projection with bounds \(l,r,b,t\) is
+\[
+P_{\text{ortho}}=
+\begin{bmatrix}
+\tfrac{2}{r-l}&0&0&0\\
+0&\tfrac{2}{t-b}&0&0\\
+0&0&\tfrac{2}{n-f}&0\\
+\tfrac{l+r}{l-r}&\tfrac{b+t}{b-t}&\tfrac{n+f}{n-f}&1
+\end{bmatrix}.
+\]
+
+\paragraph{Clip \(\rightarrow\) NDC \(\rightarrow\) Screen.}
+After projection, the perspective divide produces normalized device coordinates:
+\[
+\mathbf{p}_{ndc}=\left(\frac{x_{clip}}{w_{clip}}, \frac{y_{clip}}{w_{clip}}, \frac{z_{clip}}{w_{clip}}, 1\right)\in[-1,1]^3,
+\]
+followed by viewport mapping \([ -1,1]\to[0,W]\times[0,H]\). Conceptually, the application uses the standard \([-1,1]^3\) NDC range; no separate NDC wireframe is rendered.
+
+\paragraph{Cubic Bézier.}
+With control points \(P_0,\dots,P_3\), the curve is
+\[
+B(t)=(1-t)^3P_0+3(1-t)^2t\,P_1+3(1-t)t^2P_2+t^3P_3,\qquad t\in[0,1],
+\]
+which I sample together with the control polygon and cross markers; a cube is then translated along \(B(t)\).
+
+\section{Part A — Rigid Transformations}
+\begin{description}[leftmargin=3.6cm,labelwidth=3.6cm,style=nextline]
+\item[\textbf{Goal:}] Apply translation/rotation/scale and visualize order dependence (TRS/RTS/\dots).
+\item[\textbf{Chosen settings (for screenshot):}] TRS, \(T=(0,0,-6)\), \(R=(0^\circ,0^\circ,0^\circ)\), \(S=(1,1,1)\). In this case \(M\) is a pure translation along \(-z\).
+\end{description}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.55\linewidth]{fig/partA.png}
+  \caption{Part A — TRS, \(T=(0,0,-6)\), \(R=I\), \(S=I\).}
+\end{figure}
+
+\section{Part B — Camera and View}
+\begin{description}[leftmargin=3.6cm,labelwidth=3.6cm,style=nextline]
+\item[\textbf{Goal:}] Build \(V\) via \texttt{lookAt}, and display axes (X=red, Y=green, Z=blue) and the frustum.
+\item[\textbf{Chosen settings:}] Model scale \(=1.0\). Camera orbit: radius \(=6\), yaw \(=-30^\circ\), pitch \(=20^\circ\). Projection: FOV \(=60^\circ\), near \(=0.10\), far \(=10.0\). Axes \& Frustum ON.
+\end{description}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.62\linewidth]{fig/partB.png}
+  \caption{Part B — \(\text{FOV}=60^\circ, n=0.1, f=10\), orbit \((r=6,\,\mathrm{yaw}=-30^\circ,\,\mathrm{pitch}=20^\circ)\).}
+\end{figure}
+
+\section{Part C — Projection \& Spaces}
+\begin{description}[leftmargin=3.6cm,labelwidth=3.6cm,style=nextline]
+\item[\textbf{Goal:}] Compare perspective vs. orthographic; reason about Camera/Clip/NDC/Screen spaces.
+\end{description}
+
+\begin{description}[leftmargin=3.6cm,labelwidth=3.6cm,style=nextline]
+\item[\textbf{Chosen settings (perspective):}] FOV \(=60^\circ\), near \(=0.10\), far \(=10.0\), orbit \((r=8,\,\mathrm{yaw}=30^\circ,\,\mathrm{pitch}=20^\circ)\). Axes \& Frustum ON.
+\end{description}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.62\linewidth]{fig/partC_persp_ndc.png}
+  \caption{Part C — Perspective.}
+\end{figure}
+
+\begin{description}[leftmargin=3.6cm,labelwidth=3.6cm,style=nextline]
+\item[\textbf{Chosen settings (orthographic):}] Type: Orthographic, Ortho size \(=2.0\), same orbit and near/far.
+\end{description}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.62\linewidth]{fig/partC_ortho_ndc.png}
+  \caption{Part C — Orthographic; parallel projection highlighted by scale changes.}
+\end{figure}
+
+\section{Part D — Cubic Bézier Curve}
+\begin{description}[leftmargin=3.6cm,labelwidth=3.6cm,style=nextline]
+\item[\textbf{Goal:}] Cubic Bézier in the XY plane, control polygon and point markers; animate the cube along the curve.
+\item[\textbf{Chosen controls:}] \(P_0=(-0.46,-1.34),\; P_1=(-0.64,3),\; P_2=(1,3),\; P_3=(2.89,0.07)\). Preview slider \(t\approx0.00\). \emph{Move cube along curve} ON.
+\end{description}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.9\linewidth]{fig/partD.png}
+  \caption{Part D — Curve (white), control polygon (yellow), control points marked with crosses.}
+\end{figure}
+
+\section{Part E — Integration \& Visualization}
+\begin{description}[leftmargin=3.6cm,labelwidth=3.6cm,style=nextline]
+\item[\textbf{Goal:}] Combine \(\{M,V,P\}\) and all helpers in one scene together with the Bézier animation.
+\item[\textbf{Chosen settings:}] Projection: \emph{Perspective}, FOV \(=60^\circ\), near \(=0.10\), far \(=20.0\). Orbit: \(r=8,\,\mathrm{yaw}=30^\circ,\,\mathrm{pitch}=20^\circ\). Model scale \(=1.0\). Bézier: same control points as above, \(t=0\) (or an intermediate frame such as \(\approx0.24\)). Axes, Frustum, Curve, Polygon, Points, Move \emph{ON}.
+\end{description}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.68\linewidth]{fig/partE.png}
+  \caption{Part E — All components combined; the cube moves along the Bézier curve.}
+\end{figure}
+
+\section{Discussion}
+\paragraph{Order dependence (TRS vs. RTS).}
+With the column‑vector convention \( \mathbf{p}'=\mathbf{M}\,\mathbf{p}\), the rightmost factor acts first. Hence \(M=T\,R\,S\) applies \(S\) then \(R\) then \(T\); the translation is along the \emph{world} axes. In contrast, \(M=R\,T\,S\) applies the translation before the rotation, so the effective translation vector becomes \(R\,\mathbf{t}\): a translation in the \emph{rotated (local) frame}. This is exactly what the app exhibits when switching between TRS and RTS. More generally, a translation operates in the coordinate frame defined by the product of matrices to its left.
+
+\paragraph{Camera vs. Clip/NDC.}
+The frustum drawing visualizes perspective foreshortening and the clipping volume (near–far). The application conceptually uses the standard \([-1,1]^3\) NDC range; although an NDC checkbox is present for parameter export or UI consistency, no separate NDC wireframe is rendered. After projection and divide, coordinates are normalized, and the final screen mapping is \([-1,1]\to[0,W]\times[0,H]\).
+
+\paragraph{Bézier sampling and animation.}
+Sampling with \(N=128\) points yields a smooth curve. Advancing parameter \(t\) at a constant rate moves the cube along segments; true constant speed would require arc-length reparameterization.
+
+My transformation chain is $\mathbf{p}_{\text{clip}} = \mathbf{P}\,\mathbf{V}\,\mathbf{M}\,\mathbf{p}_{\text{model}}$, meaning the transforms inside $\mathbf{M}$ are applied to the object from right to left.
+
+
+
+\section*{Conclusion}
+The app clearly demonstrates the \(P\cdot V\cdot M\) chain with column-major matrices, makes the effects of order and projection explicit, and uses a cubic Bézier to connect mathematics to animation. Matrix exports (JSON) validate the numerical results.
+
+\end{document}
